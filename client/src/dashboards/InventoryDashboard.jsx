@@ -37,6 +37,7 @@ const PHYSICAL_LOCATIONS = [
 ];
 
 export default function InventoryDashboard({ user }) {
+  const canCreateInventory = ['SUPER_ADMIN','ADMIN','MANAGER','IT_ADMIN','CEO','HR_MANAGER','HR'].includes(String(user?.role_code || user?.role || '').toUpperCase());
   const [products, setProducts] = useState([]);
   const [movements, setMovements] = useState([]);
   const [warehouses, setWarehouses] = useState([]);
@@ -324,12 +325,12 @@ export default function InventoryDashboard({ user }) {
 
         {/* Global Action Triggers */}
         <div className="flex flex-wrap items-center gap-2">
-          <button
+          {canCreateInventory && <button
             onClick={() => setAddProductModalOpen(true)}
             className="px-4 py-2 bg-orange-500 hover:bg-orange-600 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-xs transition"
           >
             <Plus size={15} /> + Add Item / SKU
-          </button>
+          </button>}
 
           <button
             onClick={() => setCollectionModalOpen(true)}
@@ -500,12 +501,12 @@ export default function InventoryDashboard({ user }) {
               )}
             </div>
 
-            <button
+            {canCreateInventory && <button
               onClick={() => setAddProductModalOpen(true)}
               className="px-3.5 py-1.5 bg-orange-500/10 hover:bg-orange-500/20 text-orange-600 dark:text-orange-400 border border-orange-500/30 rounded-xl text-xs font-bold flex items-center gap-1.5 transition"
             >
               <Plus size={13} /> Add Item
-            </button>
+            </button>}
           </div>
 
           {/* Unified Physical Inventory Table */}

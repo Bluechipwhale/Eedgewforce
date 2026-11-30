@@ -31,7 +31,7 @@ const requireInventoryAccess = (req, res, next) => {
 
 router.use(requireInventoryAccess);
 
-// 1. Products (Viewable by Staff, HR, Management; Editable by Admins/Managers)
+// 1. Products (viewable by staff; creation/editing is management-only)
 router.get('/products', inventoryController.getProducts);
 router.get('/products/:id', inventoryController.getProductById);
 router.post('/products', hasRole('SUPER_ADMIN', 'ADMIN', 'MANAGER', 'IT_ADMIN', 'CEO', 'HR_MANAGER', 'HR'), inventoryController.createProduct);
