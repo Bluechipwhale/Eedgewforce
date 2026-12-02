@@ -21,7 +21,8 @@ function getAuthToken() {
 }
 
 export async function request(path, options = {}) {
-  const { fresh = false, ...fetchOptions } = options;
+  const { fresh = path.startsWith('/outlet-routes'), ...fetchOptions } = options;
+  if(path.startsWith('/outlet-routes') && !navigator.onLine) throw new Error('Connect to the internet to load or publish outlet routes.');
   const method = options.method || 'GET';
   const token = getAuthToken();
   const isFormData = options.body instanceof FormData;

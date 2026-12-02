@@ -7169,6 +7169,56 @@ $migration_016$;
 END;
 $install_016$;
 
+-- 017_weekly_outlet_routes.sql
+DO $install_017$
+BEGIN
+  IF EXISTS (SELECT 1 FROM private.edgewforce_migrations WHERE version = '017' AND checksum <> '55a774c0655736bff9579b7e6d7ec6cdfe6682f45f840c3f8a494f00b53bb4b1') THEN
+    RAISE EXCEPTION 'Migration 017 was edited after installation. Use a new numbered migration; no changes were committed.';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM private.edgewforce_migrations WHERE version = '017') THEN
+    IF (17 <= (SELECT adopt_through FROM edgewforce_install_state))
+       OR ('017' = '006' AND (SELECT preserve_existing_staff FROM edgewforce_install_state)) THEN
+      INSERT INTO private.edgewforce_migrations(version, name, checksum, source)
+      VALUES ('017', '017_weekly_outlet_routes.sql', '55a774c0655736bff9579b7e6d7ec6cdfe6682f45f840c3f8a494f00b53bb4b1', 'adopted');
+    ELSE
+      EXECUTE $migration_017$
+-- Additive weekly plans. Existing identities remain unchanged; no BigInt columns.
+CREATE TABLE IF NOT EXISTS public.sales_route_plans (
+ id TEXT PRIMARY KEY, company_id INTEGER NOT NULL, agent_id TEXT NOT NULL,
+ week_start DATE NOT NULL, days JSONB NOT NULL, revision INTEGER NOT NULL DEFAULT 1,
+ updated_by TEXT NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ UNIQUE(company_id,agent_id,week_start),
+ CHECK(jsonb_typeof(days)='array' AND jsonb_array_length(days)=6)
+);
+ALTER TABLE public.sales_route_plans ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.sales_route_plans FROM anon,authenticated;
+GRANT SELECT,INSERT,UPDATE ON public.sales_route_plans TO service_role;
+CREATE OR REPLACE FUNCTION public.save_sales_route_plan(p_record JSONB,p_revision INTEGER)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
+DECLARE changed INTEGER;
+BEGIN
+ IF p_revision=0 THEN
+  INSERT INTO sales_route_plans(id,company_id,agent_id,week_start,days,revision,updated_by)
+  VALUES(p_record->>'id',(p_record->>'company_id')::integer,p_record->>'agent_id',(p_record->>'week_start')::date,p_record->'days',1,p_record->>'updated_by');
+ ELSE
+  UPDATE sales_route_plans SET days=p_record->'days',revision=revision+1,updated_by=p_record->>'updated_by',updated_at=now()
+  WHERE id=p_record->>'id' AND company_id=(p_record->>'company_id')::integer AND revision=p_revision;
+  GET DIAGNOSTICS changed=ROW_COUNT;
+  IF changed<>1 THEN RAISE EXCEPTION 'Another administrator changed this plan. Reload before saving.'; END IF;
+ END IF;
+END $$;
+REVOKE ALL ON FUNCTION public.save_sales_route_plan(JSONB,INTEGER) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.save_sales_route_plan(JSONB,INTEGER) TO service_role;
+NOTIFY pgrst,'reload schema';
+
+$migration_017$;
+      INSERT INTO private.edgewforce_migrations(version, name, checksum, source)
+      VALUES ('017', '017_weekly_outlet_routes.sql', '55a774c0655736bff9579b7e6d7ec6cdfe6682f45f840c3f8a494f00b53bb4b1', 'applied');
+    END IF;
+  END IF;
+END;
+$install_017$;
+
 -- Validate the identity contract before committing, including adopted databases.
 DO $verify$
 DECLARE

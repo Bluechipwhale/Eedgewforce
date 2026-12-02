@@ -154,7 +154,8 @@ export const fieldService = {
     const isShiftEligible = isShiftEligibleRole(employee.role_code, employee.position);
 
     // 2. Validate GPS coordinates and accuracy bounds
-    if (!latitude || !longitude) {
+    const { coordinates } = await import('../utils/outletRouting.js');
+    if (!coordinates({latitude,longitude})) {
       throw new Error('Device GPS coordinates are required to check in. Please ensure location services are enabled.');
     }
 

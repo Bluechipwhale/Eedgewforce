@@ -4,6 +4,7 @@
 
 import { db } from '../config/database.js';
 import { logger } from '../utils/logger.js';
+import { coordinates } from '../utils/outletRouting.js';
 import { employeeRef, findEmployeeByAnyId, toDbId } from '../utils/id.js';
 
 export const customerService = {
@@ -97,6 +98,14 @@ export const customerService = {
   },
 
   async createCustomer(customerData, user) {
+    if(!String(customerData.name||'').trim()) throw new Error('Outlet name is required.');
+    const gps=coordinates(customerData);
+    if(!gps) throw new Error('Enter valid outlet latitude and longitude. A default location will not be substituted.');
+    const admin=['ADMIN','SUPER_ADMIN','IT_ADMIN','CEO','CTO'].includes(String(user?.role_code).toUpperCase());
+    if(!admin) {
+      if(!user?.employee) throw new Error('A linked staff profile is required to register an outlet.');
+      customerData={...customerData,assigned_agent_id:employeeRef(user.employee)};
+    } else if(customerData.assigned_agent_id && !await findEmployeeByAnyId(db,customerData.assigned_agent_id,user.company_id)) throw new Error('Assigned agent must belong to your company.');
     const compId = Number(user?.company_id || customerData.company_id || 1);
     const created = await db.insert('customers', {
       company_id: compId,
@@ -109,8 +118,8 @@ export const customerService = {
       territory_id: customerData.territory_id ? Number(customerData.territory_id) : 1,
       territory: customerData.territory || 'Lagos Mainland',
       address: customerData.address,
-      latitude: customerData.latitude ? Number(customerData.latitude) : 6.5244,
-      longitude: customerData.longitude ? Number(customerData.longitude) : 3.3792,
+      latitude: gps.latitude,
+      longitude: gps.longitude,
       geofence_radius: Number(customerData.geofence_radius || 150),
       contact_person: customerData.contact_person || '',
       phone: customerData.phone || '',
@@ -139,6 +148,15 @@ export const customerService = {
   async updateCustomer(id, updates, user) {
     const existing = await db.findById('customers', id);
     if (!existing) throw new Error('Customer not found');
+    if(Number(existing.company_id)!==Number(user?.company_id)) throw new Error('Customer not found in your company.');
+    if(!['ADMIN','SUPER_ADMIN','IT_ADMIN','CEO','CTO'].includes(String(user?.role_code).toUpperCase())) throw new Error('Only administrators may correct outlet records or assignments.');
+    if('latitude' in updates || 'longitude' in updates) {
+      const gps=coordinates({...existing,...updates});
+      if(!gps) throw new Error('Valid outlet latitude and longitude are required.');
+      updates={...updates,...gps};
+    }
+    if(updates.assigned_agent_id && !await findEmployeeByAnyId(db,updates.assigned_agent_id,user.company_id)) throw new Error('Assigned agent must belong to your company.');
+    updates={...updates};delete updates.id;delete updates.company_id;
 
     const updated = await db.update('customers', id, updates);
 
@@ -160,12 +178,16 @@ export const customerService = {
    * Updates customer/store location using GPS coordinates and resolves exact street address.
    */
   async updateLocation(id, { latitude, longitude, accuracy }, user) {
+    if(!coordinates({latitude,longitude})) throw new Error('Valid outlet latitude and longitude are required.');
     const lat = Number(latitude);
     const lng = Number(longitude);
     if (isNaN(lat) || isNaN(lng)) throw new Error('Valid latitude and longitude are required');
 
     const customer = await db.findById('customers', id);
     if (!customer) throw new Error('Customer not found');
+    if(Number(customer.company_id)!==Number(user?.company_id)) throw new Error('Customer not found in your company.');
+    const admin=['ADMIN','SUPER_ADMIN','IT_ADMIN','CEO','CTO'].includes(String(user?.role_code).toUpperCase());
+    if(!admin && ![user?.employee?.id,user?.employee?.uuid,user?.employee?.auth_user_id].filter(Boolean).some(ref=>String(ref)===String(customer.assigned_agent_id))) throw new Error('You may only correct your assigned outlets.');
 
     const { reverseGeocode, getGoogleMapsNavigationUrl } = await import('../utils/geocoder.js');
     const realAddress = await reverseGeocode(lat, lng);
