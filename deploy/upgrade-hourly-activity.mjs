@@ -15,7 +15,9 @@ const updated=original.replace(old,'export const ACTIVITY_THRESHOLD_SECONDS = 36
  .replace(/threshold_seconds:\s*600\b/g,'threshold_seconds: ACTIVITY_THRESHOLD_SECONDS')
  .replace(/now - lastActivity < 600000/g,'now - lastActivity < ACTIVITY_THRESHOLD_SECONDS * 1000')
  .replace(/Math\.max\(600,/g,'Math.max(ACTIVITY_THRESHOLD_SECONDS,')
- .replaceAll('10 minutes','60 minutes');
+ .replaceAll('10 minutes','60 minutes')
+ .replace('if (!reason || reason.length > 100 || details.length > 2000)', 'if (!reason || !details || reason.length > 100 || details.length > 2000)')
+ .replace('Choose an activity category and keep the explanation under 2,000 characters.', 'Choose an activity category and provide an explanation under 2,000 characters.');
 if(updated.includes('now - lastActivity < 600000'))throw new Error('Activity policy could not be upgraded completely.');
 fs.writeFileSync(pending,updated);
 execFileSync(process.execPath,['--check',pending],{stdio:'pipe'});
