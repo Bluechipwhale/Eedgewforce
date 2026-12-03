@@ -8,7 +8,7 @@ function RouteMap({stops}) {
  useEffect(()=>{
   const map=L.map(ref.current).setView([6.52,3.38],10),points=[];
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:19}).addTo(map);
-  stops.forEach((c,i)=>{const point=[Number(c.latitude),Number(c.longitude)];points.push(point);const label=document.createElement('span');label.textContent=(i+1)+'. '+c.name;L.marker(point).addTo(map).bindTooltip(label);});
+  stops.forEach((c,i)=>{const point=[Number(c.latitude),Number(c.longitude)];points.push(point);const label=document.createElement('span');label.textContent=(i+1)+'. '+c.name;const icon=L.divIcon({className:'route-stop-icon',html:'<span style="display:block;background:#ea580c;color:white;text-align:center;border-radius:50%;border:2px solid white;line-height:26px">'+(i+1)+'</span>',iconSize:[30,30],iconAnchor:[15,15]});L.marker(point,{icon}).addTo(map).bindTooltip(label);});
   if(points.length){L.polyline(points,{color:'#f97316'}).addTo(map);map.fitBounds(L.latLngBounds(points),{padding:[30,30],maxZoom:16});}
   return ()=>map.remove();
  },[stops]);

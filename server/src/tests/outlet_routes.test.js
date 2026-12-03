@@ -2,6 +2,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateWeek,validateDays,coordinates,km,monday} from '../utils/outletRouting.js';
 import {createOutletRouteService} from '../services/outletRouteService.js';
+import {db} from '../config/database.js';
+import {customerService} from '../services/customerService.js';
+import {salesService} from '../services/salesService.js';
+test('both outlet registration APIs require real GPS and assign new outlets to their agent',async()=>{
+ const employee=await db.insert('employees',{id:73001,company_id:73,first_name:'Route',last_name:'Test',status:'active'});
+ const user={id:73002,company_id:73,role_code:'SALES_AGENT',employee};
+ await assert.rejects(()=>customerService.createCustomer({name:'No GPS'},user),/latitude/);
+ await assert.rejects(()=>salesService.createCustomer({name:'No GPS',address:'Test'},employee.id,{user}),/latitude/);
+ const c=await customerService.createCustomer({name:'Actual coordinate',latitude:6.51,longitude:3.31,assigned_agent_id:999},user);
+ assert.equal(c.company_id,73);assert.equal(String(c.assigned_agent_id),String(employee.id));
+ const s=await salesService.createCustomer({code:'ROUTE-REG-TEST',name:'Sales registration',address:'Test',latitude:6.52,longitude:3.32},employee.id,{user,headers:{},ip:'127.0.0.1'});
+ assert.equal(s.company_id,73);assert.equal(String(s.assigned_agent_id),String(employee.id));
+ const svc=createOutletRouteService(db,null),plan=await svc.read(user,{week:'2026-12-03'});
+ assert.equal(plan.days.flatMap(d=>d.stops).length,2);
+});
 test('150 nearby outlets produce six ordered days of 25 without duplicates',()=>{
  const customers=Array.from({length:150},(_,i)=>({id:i+1,latitude:6+i*0.00005,longitude:3}));
  const days=generateWeek(customers);
