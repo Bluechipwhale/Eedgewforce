@@ -18,6 +18,8 @@ Weekly outlet routes are deployed at https://eedgewforce.com.ng/weekly-outlet-ro
 
 A private database dump and runtime rollback copy were created outside the public website directory. This is a one-time deployment backup, not evidence of daily transfers.
 
+The live primary activity service was upgraded to 3,600 seconds, including its elapsed-time comparison and policy responses, with a private rollback copy. The route portal keeps activity heartbeats running and requires an explanation in its activity dialog. This deployment preserves the original compiled main interface; it does not assert that every legacy screen's wording or dismissal controls changed.
+
 The optional addon uses client/route-portal (build with npm run build:route-portal), deploy/mysql-outlet-routes.sql and deploy/install-route-portal.mjs. The reviewed source hashes in the deployment artifact protect against overwriting live code that changed after inspection. A production installer must always be prepared against that site's current source. The generic repository installer does not include a site-specific hash manifest.
 
 Hostinger's edgewforce.com.ng remains on Supabase project kfvtgqigidgazmbfsfuc. Installing the additive PostgreSQL migration requires an owner account with project access. Daily remote backup transfers remain pending Hostinger SSH/key configuration and a verified transfer/restore test.
