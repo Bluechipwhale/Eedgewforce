@@ -7219,6 +7219,37 @@ $migration_017$;
 END;
 $install_017$;
 
+-- 018_hovering_team_attendance_mode.sql
+DO $install_018$
+BEGIN
+  IF EXISTS (SELECT 1 FROM private.edgewforce_migrations WHERE version = '018' AND checksum <> 'cca6cb735fc7136ca5ba908dc373389315534e2ab6082654e1eec4c1ab779944') THEN
+    RAISE EXCEPTION 'Migration 018 was edited after installation. Use a new numbered migration; no changes were committed.';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM private.edgewforce_migrations WHERE version = '018') THEN
+    IF (18 <= (SELECT adopt_through FROM edgewforce_install_state))
+       OR ('018' = '006' AND (SELECT preserve_existing_staff FROM edgewforce_install_state)) THEN
+      INSERT INTO private.edgewforce_migrations(version, name, checksum, source)
+      VALUES ('018', '018_hovering_team_attendance_mode.sql', 'cca6cb735fc7136ca5ba908dc373389315534e2ab6082654e1eec4c1ab779944', 'adopted');
+    ELSE
+      EXECUTE $migration_018$
+-- Additive attendance mode. Existing employees remain geofenced.
+ALTER TABLE public.employees
+  ADD COLUMN IF NOT EXISTS workforce_mode TEXT NOT NULL DEFAULT 'GEOFENCED',
+  ADD COLUMN IF NOT EXISTS geofence_exempt BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE public.employees
+  ADD CONSTRAINT employees_workforce_mode_check
+  CHECK (workforce_mode IN ('GEOFENCED','HOVERING'));
+CREATE INDEX IF NOT EXISTS employees_workforce_mode_idx ON public.employees(workforce_mode);
+NOTIFY pgrst,'reload schema';
+
+$migration_018$;
+      INSERT INTO private.edgewforce_migrations(version, name, checksum, source)
+      VALUES ('018', '018_hovering_team_attendance_mode.sql', 'cca6cb735fc7136ca5ba908dc373389315534e2ab6082654e1eec4c1ab779944', 'applied');
+    END IF;
+  END IF;
+END;
+$install_018$;
+
 -- Validate the identity contract before committing, including adopted databases.
 DO $verify$
 DECLARE
