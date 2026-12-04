@@ -15,6 +15,13 @@ import { employeeRef, findEmployeeByAnyId, sameId, toDbId } from '../utils/id.js
 const matchesEmployee = (employee, id) =>
   sameId(employeeRef(employee), id) || sameId(employee?.id, id) || sameId(employee?.user_id, id);
 
+const isHoveringTeamMember = (employee) => {
+  const mode = String(employee?.workforce_mode || '').trim().toUpperCase();
+  const role = String(employee?.role_code || '').trim().toUpperCase();
+  const position = String(employee?.position || '').toUpperCase();
+  return mode === 'HOVERING' || employee?.geofence_exempt === true || role === 'HOVERING_TEAM' || position.includes('HOVERING TEAM');
+};
+
 export const fieldService = {
   /**
    * Retrieves today's assigned route stops / stores with geofence metrics.
@@ -152,6 +159,7 @@ export const fieldService = {
     const lagos = getLagosTime(serverNow);
     const todayStr = lagos.dateStr;
     const isShiftEligible = isShiftEligibleRole(employee.role_code, employee.position);
+    const isHoveringTeam = isHoveringTeamMember(employee);
 
     // 2. Validate GPS coordinates and accuracy bounds
     const { coordinates } = await import('../utils/outletRouting.js');
@@ -258,7 +266,7 @@ export const fieldService = {
       permittedLocations.push(...matchingStores);
     }
 
-    if (permittedLocations.length === 0 && !isOverride) {
+    if (permittedLocations.length === 0 && !isOverride && !isHoveringTeam) {
       throw new Error('CHECK-IN UNAVAILABLE — No work location has been assigned to your account.\n\nPlease contact your supervisor or HR administrator.');
     }
 
@@ -266,7 +274,7 @@ export const fieldService = {
     let shortestDistance = Infinity;
     const calculatedDistances = [];
 
-    for (const loc of permittedLocations) {
+    for (const loc of isHoveringTeam ? [] : permittedLocations) {
       const locLat = Number(loc.latitude);
       const locLng = Number(loc.longitude);
       const radius = Number(loc.geofence_radius || loc.geofence_radius_meters || 150.0);
@@ -296,7 +304,7 @@ export const fieldService = {
 
     calculatedDistances.sort((a, b) => a.distance - b.distance);
     const nearest = calculatedDistances[0] || null;
-    const isWithin = matchedLocation !== null;
+    const isWithin = isHoveringTeam || matchedLocation !== null;
 
     if (!isWithin && !isOverride) {
       // Audit blocked geofence attempt
@@ -345,7 +353,9 @@ export const fieldService = {
       }
     }
 
-    const targetLoc = matchedLocation || nearest || { id: null, name: 'Manual Override Location', geofence_radius: 150, state: employee.state || 'Lagos', region: 'WEST' };
+    const targetLoc = matchedLocation || nearest || (isHoveringTeam
+      ? { id: null, name: 'Hovering Team (Mobile)', geofence_radius: null, state: employee.state || 'Lagos', region: employee.region || 'WEST', address: 'Mobile field location' }
+      : { id: null, name: 'Manual Override Location', geofence_radius: 150, state: employee.state || 'Lagos', region: 'WEST' });
     const finalDistance = matchedLocation ? shortestDistance : (nearest ? nearest.distance : 0);
     const finalRadius = Number(targetLoc.geofence_radius || targetLoc.geofence_radius_meters || 150.0);
 
@@ -380,13 +390,13 @@ export const fieldService = {
       clock_in_address: address || targetLoc?.address || `${targetLoc?.name || 'Work Location'}, ${targetLoc?.state || ''}`,
       clock_in_distance_from_store: finalDistance,
       status: isWithin ? (isLate ? 'late' : 'present') : (isOverride ? 'present' : 'absent'),
-      notes: isOverride ? `Manual Override: ${overrideReason || 'Supervisor approved'}` : `Shift: ${activityName} | GPS Verified`,
+      notes: isHoveringTeam ? `Shift: ${activityName} | Hovering team mobile attendance` : (isOverride ? `Manual Override: ${overrideReason || 'Supervisor approved'}` : `Shift: ${activityName} | GPS Verified`),
       verification_mode: 'GPS',
       distance_meters: finalDistance,
       formatted_distance: formatDistance(finalDistance),
-      geofence_radius: finalRadius,
+      geofence_radius: isHoveringTeam ? null : finalRadius,
       is_geofence_verified: isWithin,
-      geofence_status: isWithin ? 'Verified' : (isOverride ? 'Override' : 'Outside Geofence'),
+      geofence_status: isHoveringTeam ? 'Not Required (Hovering Team)' : (isWithin ? 'Verified' : (isOverride ? 'Override' : 'Outside Geofence')),
       is_override: Boolean(isOverride),
       override_reason: overrideReason || null,
       override_by: isOverride ? (req?.user?.id || req?.user?.email || 'Supervisor') : null,
@@ -402,13 +412,13 @@ export const fieldService = {
       attendanceData.morning_lat = agentLat;
       attendanceData.morning_lng = agentLng;
       attendanceData.morning_distance = finalDistance;
-      attendanceData.morning_geofence_status = isWithin ? 'Verified' : 'Override';
+      attendanceData.morning_geofence_status = isHoveringTeam ? 'Not Required' : (isWithin ? 'Verified' : 'Override');
     } else if (attendanceType === 'MIDDAY_ATTENDANCE') {
       attendanceData.midday_clock_in = serverNow.toISOString();
       attendanceData.midday_lat = agentLat;
       attendanceData.midday_lng = agentLng;
       attendanceData.midday_distance = finalDistance;
-      attendanceData.midday_geofence_status = isWithin ? 'Verified' : 'Override';
+      attendanceData.midday_geofence_status = isHoveringTeam ? 'Not Required' : (isWithin ? 'Verified' : 'Override');
     } else if (attendanceType === 'EVENING_CLOCK_OUT') {
       attendanceData.evening_clock_out = serverNow.toISOString();
       attendanceData.clock_out = serverNow.toISOString();
@@ -416,7 +426,7 @@ export const fieldService = {
       attendanceData.evening_lat = agentLat;
       attendanceData.evening_lng = agentLng;
       attendanceData.evening_distance = finalDistance;
-      attendanceData.evening_geofence_status = isWithin ? 'Verified' : 'Override';
+      attendanceData.evening_geofence_status = isHoveringTeam ? 'Not Required' : (isWithin ? 'Verified' : 'Override');
     }
 
     let record;
